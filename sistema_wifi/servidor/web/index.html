@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brazo EMG</title>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&display=swap" onload="this.rel='stylesheet'">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="fondo"><span class="mancha m1"></span><span class="mancha m2"></span><span class="mancha m3"></span></div>
+
+<div class="marco">
+  <!-- barra lateral -->
+  <nav class="lateral">
+    <div class="logo" title="Brazo EMG">
+      <svg viewBox="0 0 32 32"><path d="M6 20c3 0 4-8 7-8s3 10 6 10 3-14 6-14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <button class="nav activo" data-vista="monitor" title="Monitor">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 15v-3M12 15V8M16 15v-5"/></svg>
+    </button>
+    <button class="nav" data-vista="entrenar" title="Entrenar clasificador">
+      <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M8 6.8l8 4.4M8 17.2l8-4.4M6 8.2v7.6"/></svg>
+    </button>
+    <button class="nav" data-vista="filtro" title="Filtro y espectro">
+      <svg viewBox="0 0 24 24"><path d="M3 17c2.5 0 3-10 5.5-10S11 17 13.5 17 16 7 18.5 7 21 12 21 12"/></svg>
+    </button>
+    <button class="nav" data-vista="sistema" title="Conexiones y sistema">
+      <svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a5.5 5.5 0 0 1 8 0"/><circle cx="12" cy="18.5" r="1.2"/><path d="M2 9.5a14.5 14.5 0 0 1 20 0"/></svg>
+    </button>
+    <div class="relleno"></div>
+    <div class="punto-estado" id="puntoSensor" title="ESP32 de sensores"></div>
+    <div class="punto-estado" id="puntoBrazo" title="ESP32 del brazo"></div>
+  </nav>
+
+  <main>
+    <header class="cabecera">
+      <h1 id="titulo">Monitor EMG</h1>
+      <div class="chips">
+        <span class="chip" id="chipSim" hidden>Modo simulador</span>
+        <button class="chip chip-usuario" id="chipUsuario" title="Cambiar de usuario">👤 <span>—</span></button>
+        <span class="chip" id="chipSensor"><i></i>Sensores</span>
+        <span class="chip" id="chipBrazo"><i></i>Brazo</span>
+      </div>
+    </header>
+
+    <!-- =================================================== MONITOR -->
+    <section class="vista activa" id="vista-monitor">
+      <div class="rejilla">
+        <article class="vidrio heroe">
+          <div id="escena3d"></div>
+          <div class="heroe-texto">
+            <span class="eti">Simulación 3D del brazo</span>
+            <h2 id="claseGrande">Sin modelo</h2>
+            <span class="pildora" id="accionActual">Quieto</span>
+          </div>
+          <div class="tira">
+            <div class="dato"><b id="angBase">0°</b><span><i class="c1"></i>Base</span></div>
+            <div class="dato"><b id="angHombro">0°</b><span><i class="c2"></i>Hombro</span></div>
+            <div class="dato"><b id="angCodo">0°</b><span><i class="c3"></i>Codo</span></div>
+            <div class="dato"><b id="angPinza">0°</b><span><i class="c4"></i>Pinza</span></div>
+            <button class="circulo" id="btnInicio" title="Volver a la pose de inicio">
+              <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>
+            </button>
+          </div>
+        </article>
+
+        <article class="vidrio grafica">
+          <div class="tarjeta-cab">
+            <h3><i class="c1"></i>MyoWare 1 <small>flexores del antebrazo</small></h3>
+            <span class="valor" id="rms1">0 mV</span>
+          </div>
+          <canvas id="graf1"></canvas>
+        </article>
+        <article class="vidrio grafica">
+          <div class="tarjeta-cab">
+            <h3><i class="c2"></i>MyoWare 2 <small>bíceps</small></h3>
+            <div class="segmento chico" id="segVer">
+              <button data-v="filt" class="sel">Filtrada</button><button data-v="crudo">Cruda</button>
+            </div>
+            <span class="valor" id="rms2">0 mV</span>
+          </div>
+          <canvas id="graf2"></canvas>
+        </article>
+
+        <article class="vidrio control">
+          <div class="tarjeta-cab"><h3>Control</h3></div>
+          <div class="segmento" id="segModo">
+            <button data-v="clasificador">Clasificador</button>
+            <button data-v="umbrales">Umbrales</button>
+            <button data-v="manual">Manual</button>
+          </div>
+          <div class="panel-modo" data-modo="clasificador">
+            <p class="nota">El brazo se mueve mientras mantienes un movimiento reconocido. Entrena el modelo en <a href="#" data-ir="entrenar">Entrenar</a>.</p>
+          </div>
+          <div class="panel-modo" data-modo="umbrales">
+            <p class="nota">Tabla VI: canal 1 (flexores) breve/sostenida = cerrar/abrir pinza; canal 2 (bíceps) breve/sostenida = subir/bajar.</p>
+            <button class="btn blanco" id="btnCalibrar">Calibrar reposo (3 s)</button>
+            <p class="nota" id="txtUmbral"></p>
+          </div>
+          <div class="panel-modo" data-modo="manual">
+            <div class="pad">
+              <button class="btn vidrio-btn" data-mov="base_izq">↺ Girar izq.</button>
+              <button class="btn vidrio-btn" data-mov="subir">▲ Subir</button>
+              <button class="btn vidrio-btn" data-mov="base_der">Girar der. ↻</button>
+              <button class="btn vidrio-btn" data-mov="abrir_pinza">Abrir pinza</button>
+              <button class="btn vidrio-btn" data-mov="bajar">▼ Bajar</button>
+              <button class="btn vidrio-btn" data-mov="cerrar_pinza">Cerrar pinza</button>
+            </div>
+            <p class="nota">Mantén presionado para mover.</p>
+          </div>
+          <div class="fila-botones">
+            <button class="btn vidrio-btn" data-pose="arriba">Estación arriba</button>
+            <button class="btn vidrio-btn" data-pose="abajo">Estación abajo</button>
+          </div>
+        </article>
+
+        <article class="vidrio probs">
+          <div class="tarjeta-cab"><h3>Movimiento detectado</h3><span class="valor" id="confianza">—</span></div>
+          <div id="barrasMonitor" class="barras"></div>
+        </article>
+
+        <article class="vidrio registro">
+          <div class="tarjeta-cab"><h3>Registro</h3>
+            <button class="btn chico vidrio-btn" id="btnCsv">● Grabar CSV</button></div>
+          <ul id="log"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- =================================================== ENTRENAR -->
+    <section class="vista" id="vista-entrenar">
+      <div class="rejilla ent">
+        <article class="vidrio usuario">
+          <div class="tarjeta-cab"><h3>¿Quién está entrenando?</h3><span class="valor" id="txtGuardado"></span></div>
+          <p class="nota">Cada persona tiene una señal distinta, así que cada usuario graba sus movimientos y entrena su propio modelo. Al cambiar de usuario se carga su modelo.</p>
+          <div class="fila-usuario">
+            <select id="selUsuario"></select>
+            <button class="btn chico vidrio-btn" id="btnBorrarUsuario" title="Borrar este perfil (elige otro primero)">Borrar…</button>
+          </div>
+          <form id="formUsuario" class="nueva-clase">
+            <input id="nombreUsuario" placeholder="Nuevo usuario (ej. Randy)" maxlength="30">
+            <button class="btn vidrio-btn" type="submit">+ Crear</button>
+          </form>
+        </article>
+
+        <article class="vidrio colocacion">
+          <div class="tarjeta-cab"><h3>Dónde van los sensores</h3></div>
+          <div class="colocacion-cont">
+            <svg viewBox="0 0 330 150" class="dibujo-brazo" aria-label="Brazo con el MyoWare 1 en el antebrazo y el MyoWare 2 en el bíceps">
+              <line x1="22" y1="92" x2="160" y2="92" stroke="rgba(255,255,255,.14)" stroke-width="44" stroke-linecap="round"/>
+              <line x1="160" y1="92" x2="282" y2="42" stroke="rgba(255,255,255,.14)" stroke-width="32" stroke-linecap="round"/>
+              <circle cx="295" cy="36" r="18" fill="rgba(255,255,255,.14)"/>
+              <g fill="#ff8a3d"><circle cx="78" cy="76" r="5"/><circle cx="98" cy="76" r="5"/><circle cx="120" cy="104" r="4" opacity=".6"/></g>
+              <g fill="#ffd84d"><circle cx="200" cy="83" r="5"/><circle cx="218" cy="76" r="5"/><circle cx="240" cy="83" r="4" opacity=".6"/></g>
+              <text x="58" y="138" fill="#ff8a3d" font-size="12">MyoWare 2 · bíceps</text>
+              <text x="188" y="124" fill="#ffd84d" font-size="12">MyoWare 1 · flexores</text>
+              <text x="14" y="30" fill="rgba(255,255,255,.4)" font-size="11">hombro</text>
+              <text x="140" y="56" fill="rgba(255,255,255,.4)" font-size="11">codo</text>
+              <text x="282" y="72" fill="rgba(255,255,255,.4)" font-size="11">mano</text>
+            </svg>
+            <ul class="lista-colocacion">
+              <li><i class="c1"></i><span><b>MyoWare 1 → GPIO34:</b> cara interna del antebrazo, a un tercio del codo hacia la muñeca (flexores). Se activa al cerrar el puño o doblar la muñeca.</span></li>
+              <li><i class="c2"></i><span><b>MyoWare 2 → GPIO35:</b> centro del bíceps, a lo largo del músculo. Se activa al doblar el codo.</span></li>
+              <li><i style="background:rgba(255,255,255,.4)"></i><span>El electrodo de referencia de cada placa va sobre hueso o lejos del músculo (codo, borde del antebrazo).</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="vidrio movimientos">
+          <div class="tarjeta-cab"><h3>Movimientos a reconocer</h3>
+            <label class="seg-label">Duración
+              <select id="selDuracion"><option>3</option><option selected>5</option><option>8</option></select> s</label>
+          </div>
+          <div class="encabezados"><span>Movimiento</span><span>Ejemplos</span><span>Acción del brazo</span><span></span></div>
+          <div id="listaClases"></div>
+          <form id="formClase" class="nueva-clase">
+            <input id="nombreClase" placeholder="Nuevo movimiento (ej. Girar la muñeca)" maxlength="40">
+            <button class="btn vidrio-btn" type="submit">+ Agregar</button>
+          </form>
+          <p class="nota">Consejo: graba cada movimiento 3 o 4 veces (unos 15-20 s en total), relajando entre grabaciones, con la misma fuerza que usarás después. Incluye siempre «Reposo». Con 2 sensores lo más fiable es: nada activo, solo flexores, solo bíceps y los dos a la vez.</p>
+        </article>
+
+        <article class="vidrio entreno">
+          <div class="tarjeta-cab"><h3>Entrenar</h3><span class="valor" id="txtModelo">Sin modelo</span></div>
+          <div class="segmento" id="segModelo">
+            <button data-v="lda" class="sel">LDA + características</button>
+            <button data-v="cnn">CNN 1D</button>
+          </div>
+          <p class="nota" id="explModelo"></p>
+          <button class="btn blanco ancho" id="btnEntrenar">Entrenar modelo</button>
+          <div class="progreso" id="progEntreno" hidden><div></div></div>
+          <div class="resultado" id="resultado" hidden>
+            <div class="big"><b id="exactitud">—</b><span>exactitud en datos de prueba</span></div>
+            <div class="mini-datos" id="miniDatos"></div>
+            <div class="confusion" id="confusion"></div>
+            <p class="nota">Matriz de confusión: filas = movimiento real, columnas = lo que predijo el modelo. Lo ideal es que todo esté en la diagonal.</p>
+          </div>
+        </article>
+
+        <article class="vidrio vivo">
+          <div class="tarjeta-cab"><h3>Predicción en vivo</h3><span class="valor" id="confianza2">—</span></div>
+          <h2 id="claseVivo" class="clase-vivo">—</h2>
+          <div id="barrasVivo" class="barras"></div>
+          <div class="sim-movs" id="simMovs" hidden>
+            <span class="eti">Simulador: ¿qué movimiento hace la "mano"?</span>
+            <div class="chips-sim" id="chipsSim"></div>
+          </div>
+        </article>
+
+        <article class="vidrio grabs">
+          <div class="tarjeta-cab"><h3>Grabaciones</h3><span class="valor" id="nGrabs">0</span></div>
+          <ul id="listaGrabs"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- =================================================== FILTRO -->
+    <section class="vista" id="vista-filtro">
+      <div class="rejilla dos">
+        <article class="vidrio">
+          <div class="tarjeta-cab"><h3>Espectro en vivo</h3>
+            <div class="segmento chico" id="segCanalEsp"><button data-v="0" class="sel">Canal 1</button><button data-v="1">Canal 2</button></div></div>
+          <canvas id="grafEspectro" class="alto"></canvas>
+          <div class="leyenda"><span><i style="background:rgba(255,255,255,.45)"></i>Cruda</span><span><i class="c1"></i>Filtrada</span></div>
+        </article>
+        <article class="vidrio">
+          <div class="tarjeta-cab"><h3>Respuesta del filtro</h3></div>
+          <canvas id="grafFiltro" class="alto"></canvas>
+          <div class="leyenda"><span><i class="c2"></i>|H(f)| en dB</span></div>
+        </article>
+        <article class="vidrio texto ancho2">
+          <h3>¿Qué hace el filtro?</h3>
+          <div class="cols">
+            <div><b>1 · Notch 60 Hz y 180 Hz</b><p>La red eléctrica (60 Hz en Perú) se mete en los cables de los electrodos y aparece como un pico en el espectro, junto con su tercer armónico (180 Hz). Cada filtro notch elimina solo una franja de unos 2 Hz alrededor de esas frecuencias, así casi no se toca el EMG.</p></div>
+            <div><b>2 · Pasabanda 20–450 Hz</b><p>La energía útil del EMG de superficie está entre 20 y 450 Hz. Debajo de 20 Hz están el nivel DC del MyoWare (~1,65 V) y los artefactos por mover los cables; encima de 450 Hz solo hay ruido. Butterworth de 4.º orden.</p></div>
+            <div><b>3 · En tiempo real</b><p>Todo se implementa como secciones de segundo orden (SOS) en cascada y se guarda el estado del filtro entre tramas, por eso no hay saltos entre un bloque de 200 ms y el siguiente. Se aplica en el servidor después de la RQ⁻¹.</p></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- =================================================== SISTEMA -->
+    <section class="vista" id="vista-sistema">
+      <div class="rejilla dos">
+        <article class="vidrio">
+          <div class="tarjeta-cab"><h3>ESP32 de sensores</h3><span class="valor" id="estSensor">—</span></div>
+          <div class="tabla-datos" id="datosSensor"></div>
+        </article>
+        <article class="vidrio">
+          <div class="tarjeta-cab"><h3>ESP32 del brazo</h3><span class="valor" id="estBrazo">—</span></div>
+          <div class="tabla-datos" id="datosBrazo"></div>
+          <button class="btn vidrio-btn" id="btnHome">Fijar posición actual como inicio</button>
+        </article>
+        <article class="vidrio">
+          <div class="tarjeta-cab"><h3>Abrir desde otro equipo</h3></div>
+          <p class="nota">Conecta el celular o la tablet a la misma red WiFi y abre:</p>
+          <ul class="urls" id="urls"></ul>
+        </article>
+        <article class="vidrio texto">
+          <h3>Cómo viaja la señal</h3>
+          <ol class="pasos">
+            <li>MyoWare 1 (flexores del antebrazo, GPIO34) y MyoWare 2 (bíceps, GPIO35) → ESP32 (timer 1 kHz)</li>
+            <li>ESP32: bloques de 200 ms + RQ (6 bits) → socket TCP por WiFi</li>
+            <li>Servidor: RQ⁻¹ → filtro notch + pasabanda → envolvente RMS</li>
+            <li>Clasificador (o umbrales) → acción → ángulos objetivo</li>
+            <li>Socket TCP → ESP32 del brazo → drivers A4988 → motores paso a paso</li>
+          </ol>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ventana de grabación -->
+<div class="modal" id="modal" hidden>
+  <div class="vidrio modal-caja">
+    <span class="eti" id="modalEti">Prepárate</span>
+    <h2 id="modalClase">—</h2>
+    <p class="nota" id="modalAyuda"></p>
+    <div class="cuenta" id="modalCuenta">3</div>
+    <div class="progreso"><div id="modalProg"></div></div>
+    <button class="btn vidrio-btn" id="modalCancelar">Cancelar</button>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

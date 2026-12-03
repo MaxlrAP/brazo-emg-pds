@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+# Datos de entrenamiento y modelos de cada usuario (se generan al usar la web)
+sistema_wifi/servidor/datos/
+# Archivos temporales de Office
+~$*
+.DS_Store
+Thumbs.db

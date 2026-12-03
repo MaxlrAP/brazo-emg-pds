@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMG en vivo</title>
+<!-- Sin librerías externas: el celular está en la red "PDS", que puede no tener internet -->
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1d2330; }
+  header { background: #1f3b63; color: #fff; padding: 12px 16px; }
+  header h1 { font-size: 18px; margin: 0; }
+  header small { opacity: .8; }
+  main { padding: 12px 16px; display: grid; gap: 12px; max-width: 900px; margin: auto; }
+  .card { background: #fff; border-radius: 8px; padding: 12px; box-shadow: 0 1px 3px #0002; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .kpi b { display: block; font-size: 22px; }
+  .kpi span { font-size: 12px; color: #5b6475; }
+  #cmd { font-size: 26px; font-weight: 700; color: #1f6f3d; }
+  canvas { width: 100%; height: 160px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { padding: 4px 6px; border-bottom: 1px solid #e3e6eb; text-align: left; }
+  a.btn { display: inline-block; background: #1f3b63; color: #fff; padding: 8px 14px; border-radius: 6px; text-decoration: none; }
+</style>
+</head>
+<body>
+<header><h1>Brazo asistente EMG: monitoreo en vivo</h1>
+<small id="con">Conectando...</small></header>
+<main>
+  <div class="card kpis">
+    <div class="kpi"><span>RMS canal 1</span><b id="r1">-</b></div>
+    <div class="kpi"><span>RMS canal 2</span><b id="r2">-</b></div>
+    <div class="kpi"><span>Predicción +100 ms (c1 / c2)</span><b id="pr">-</b></div>
+    <div class="kpi"><span>Bloques perdidos</span><b id="pe">-</b></div>
+  </div>
+  <div class="card"><span>Último comando</span><div id="cmd">-</div></div>
+  <div class="card"><b>Señal filtrada (últimos 5 s)</b><canvas id="sen"></canvas></div>
+  <div class="card"><b>Envolvente RMS, predicción y umbral (últimos 10 s)</b><canvas id="env"></canvas></div>
+  <div class="card"><b>Comandos detectados</b>
+    <table><thead><tr><th>t (s)</th><th>Comando</th></tr></thead><tbody id="tab"></tbody></table></div>
+  <div class="card"><a class="btn" href="/reporte.pdf">Descargar reporte PDF</a></div>
+</main>
+<script>
+const COL = ["#1f77b4", "#d62728"];
+function lienzo(id) {
+  const c = document.getElementById(id), r = window.devicePixelRatio || 1;
+  c.width = c.clientWidth * r; c.height = c.clientHeight * r;
+  const g = c.getContext("2d"); g.scale(r, r);
+  g.clearRect(0, 0, c.clientWidth, c.clientHeight);
+  return [g, c.clientWidth, c.clientHeight];
+}
+function linea(g, w, h, ys, ymin, ymax, color, dash) {
+  if (!ys.length) return;
+  g.beginPath(); g.strokeStyle = color; g.lineWidth = 1.2; g.setLineDash(dash || []);
+  let primero = true;
+  ys.forEach((y, i) => {
+    if (y === null) { primero = true; return; }
+    const px = i / Math.max(ys.length - 1, 1) * w, py = h - (y - ymin) / (ymax - ymin) * h;
+    primero ? g.moveTo(px, py) : g.lineTo(px, py); primero = false;
+  });
+  g.stroke(); g.setLineDash([]);
+}
+async function actualizar() {
+  try {
+    const e = await (await fetch("/api/estado")).json();
+    document.getElementById("con").textContent =
+      (e.conectado ? "ESP32 conectado (" + e.cliente + ")" : "ESP32 sin datos") +
+      (e.calibrando ? " · calibrando reposo" : "");
+    const u = e.env.length ? e.env[e.env.length - 1] : null, f = v => v === null ? "-" : v.toFixed(1);
+    document.getElementById("r1").textContent = u ? f(u[1]) + " mV" : "-";
+    document.getElementById("r2").textContent = u ? f(u[2]) + " mV" : "-";
+    document.getElementById("pr").textContent = u ? f(u[3]) + " / " + f(u[4]) : "-";
+    document.getElementById("pe").textContent = e.perdidos + " / " + e.bloques;
+    document.getElementById("cmd").textContent = e.ultimo_cmd;
+    document.getElementById("tab").innerHTML =
+      e.comandos.map(c => "<tr><td>" + c[0].toFixed(2) + "</td><td>" + c[1] + "</td></tr>").join("");
+
+    let [g, w, h] = lienzo("sen");
+    const m = Math.max(1, ...e.senal.flat().map(Math.abs));
+    e.senal.forEach((s, c) => linea(g, w, h / 2, s, -m, m, COL[c]) || g.translate(0, h / 2));
+    [g, w, h] = lienzo("env");
+    const todos = e.env.flatMap(v => v.slice(1)).filter(v => v !== null);
+    const umb = e.umbral.filter(Boolean).map(v => v[0]);
+    const ymax = Math.max(1, ...todos, ...umb) * 1.1;
+    for (let c = 0; c < 2; c++) {
+      linea(g, w, h, e.env.map(v => v[1 + c]), 0, ymax, COL[c]);
+      linea(g, w, h, e.env.map(v => v[3 + c]), 0, ymax, COL[c], [4, 3]);
+      if (e.umbral[c]) linea(g, w, h, [e.umbral[c][0], e.umbral[c][0]], 0, ymax, "#999", [2, 4]);
+    }
+  } catch (err) {
+    document.getElementById("con").textContent = "Sin conexión con la Raspberry Pi";
+  }
+}
+setInterval(actualizar, 500);
+actualizar();
+</script>
+</body>
+</html>
